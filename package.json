@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "twikoo-netlify": "2.0.15"
+    "twikoo-netlify": "2.0.19"
   },
   "engines": {
     "node": ">=22.12.0"
