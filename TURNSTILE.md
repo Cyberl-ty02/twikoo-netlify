@@ -1,11 +1,11 @@
 # Turnstile 与 Twikoo 运维说明
 
-> 核查日期：2026-12-08
+> 核查日期：2026-12-18
 >
-> 适用基线：`twikoo-netlify` 与 Twikoo 客户端/服务端 `2.0.19`
+> 适用基线：`twikoo-netlify` 与 Twikoo 客户端/服务端 `2.0.20`
 >
-> 上游固定版本：tag `2.0.19`，commit
-> `61ecd6755ff68de01cc6e7c51c907d2ea2259446`
+> 上游固定版本：tag `2.0.20`，commit
+> `6496088eae3c895da996a863055cc897774b3071`
 
 本文记录当前评论系统的 Turnstile 集成、故障判断和安全边界。它是长期运维说明，
 不是 Cloudflare 或 Twikoo 的完整文档，也不保存生产密钥、管理凭据、数据库连接串或
@@ -15,14 +15,14 @@
 
 - 静态博客：GitHub Pages，正式站点为
   `https://kagaranakaki.top/`。
-- 评论前端：博客静态资源中 vendored 的 Twikoo `2.0.19`。
-- Netlify 适配器：`twikoo-netlify@2.0.19`，入口为
+- 评论前端：博客静态资源中 vendored 的 Twikoo `2.0.20`。
+- Netlify 适配器：`twikoo-netlify@2.0.20`，入口为
   `netlify/functions/twikoo.mjs`。
-- 共享服务端业务逻辑：`@twikoojs/common@2.0.19`。
+- 共享服务端业务逻辑：`@twikoojs/common@2.0.20`。
 - 生产函数基线：Modern Netlify Functions，Node 24。
 - 数据库：Twikoo 使用其配置的 MongoDB；本文不记录连接信息。
 
-2026-12-08 的只读公开配置检查确认：`CAPTCHA_PROVIDER` 为 `Turnstile`，公开配置
+2026-12-18 升级前（2.0.19）的只读公开配置检查确认：`CAPTCHA_PROVIDER` 为 `Turnstile`，公开配置
 包含 Site Key，且不包含 Secret。Managed widget、未启用 pre-clearance、widget 名称和
 Dashboard 中的完整 hostname 列表来自现有生产快照；公开 API 无法独立证明这些字段。
 
@@ -32,12 +32,12 @@ Dashboard 中的完整 hostname 列表来自现有生产快照；公开 API 无�
 
 ```text
 浏览器（正式博客 kagaranakaki.top）
-  └─ 博客静态资源中的 Twikoo 2.0.19 客户端
+  └─ 博客静态资源中的 Twikoo 2.0.20 客户端
        ├─ 从 challenges.cloudflare.com 加载 Turnstile 脚本并渲染 widget
        └─ POST COMMENT_SUBMIT
             └─ https://cybltwicom.netlify.app/.netlify/functions/twikoo
-                 └─ twikoo-netlify 2.0.19
-                      └─ @twikoojs/common 2.0.19
+                 └─ twikoo-netlify 2.0.20
+                      └─ @twikoojs/common 2.0.20
                            ├─ 请求 Cloudflare Siteverify
                            ├─ 读取 Twikoo 配置与评论数据库
                            └─ 异步派发垃圾检测和通知
@@ -49,7 +49,7 @@ provider。
 
 ## 3. Twikoo 原生 Turnstile 集成流程
 
-Twikoo 2.0.19 的实际流程如下：
+Twikoo 2.0.20 的实际流程如下：
 
 1. 客户端读取公开配置中的 `CAPTCHA_PROVIDER=Turnstile` 与
    `TURNSTILE_SITE_KEY`。Site Key 是公开标识，不是服务端密钥。
@@ -73,7 +73,7 @@ Twikoo 2.0.19 的实际流程如下：
 - `TURNSTILE_SITE_KEY` 会下发到浏览器，属于公开配置。
 - `TURNSTILE_SECRET_KEY` 只用于服务端 Siteverify，绝不能写入博客资源、浏览器日志、
   公开文档或 PR。
-- Twikoo 2.0.19 通过 `database.getConfig()` 读取完整配置，并用
+- Twikoo 2.0.20 通过 `database.getConfig()` 读取完整配置，并用
   `saveConfig()` 从登录后的管理界面写回。MongoDB 适配器读取 `config` 集合。
 - Turnstile 的两个字段没有独立的 `process.env` 覆盖路径。不要误以为 Secret 自动来自
   Netlify 环境变量；当前实现依赖 Twikoo 管理员会话与 MongoDB 权限控制。
@@ -84,11 +84,11 @@ Twikoo 2.0.19 的实际流程如下：
 
 ## 5. 实际 Siteverify 实现与缺口
 
-Twikoo 2.0.19 向
+Twikoo 2.0.20 向
 `https://challenges.cloudflare.com/turnstile/v0/siteverify` 发送
 `secret`、`response` 和 `remoteip`，然后只判断响应中的 `success`。
 
-| 检查项 | Twikoo 2.0.19 实际行为 | 结论 |
+| 检查项 | Twikoo 2.0.20 实际行为 | 结论 |
 | --- | --- | --- |
 | 服务端验证 token | 调用 Siteverify | 已实现 |
 | 空白或伪造 token | Siteverify 失败后拒绝评论 | 失败关闭 |
@@ -183,7 +183,7 @@ Cloudflare Hostname Management 控制哪些主机可以加载并运行 widget。
    若只有部分设备失败，优先检查地区网络、代理、时钟、浏览器拦截。
 7. 确认问题前，不在生产数据库写入测试评论，也不随意轮换 Secret。
 
-Twikoo 2.0.19 当前会把不同 Siteverify 错误折叠成通用验证码失败消息。若用户反馈只
+Twikoo 2.0.20 当前会把不同 Siteverify 错误折叠成通用验证码失败消息。若用户反馈只
 有“验证码检测失败”，还需要结合 Netlify/Cloudflare 时间窗和隔离复现判断原因。
 
 ## 10. 自动化测试与真实人工验收
@@ -209,7 +209,7 @@ Cloudflare Dashboard 支持 secret rotation；轮换过程持续约两小时，�
 
 1. 在私人变更记录中说明原因、时间窗、负责人和回滚判断，不记录 Secret 内容。
 2. 在 Cloudflare Dashboard 发起轮换，取得新 Secret，并通过受控渠道更新 Twikoo 管理
-   配置。Twikoo 2.0.19 的该字段保存在数据库配置中。
+   配置。Twikoo 2.0.20 的该字段保存在数据库配置中。
 3. 在两小时过渡窗口内使用隔离测试和少量人工页面验收确认新 Secret 工作。
 4. 观察 Siteverify 失败率、Netlify 错误与评论提交入口。
 5. 完成后撤销不再需要的临时访问，清理本地临时材料；不要提交密钥、截图或浏览器
@@ -248,14 +248,14 @@ Cloudflare Dashboard 支持 secret rotation；轮换过程持续约两小时，�
 
 固定版本源码：
 
-- [Twikoo 2.0.19 tag](https://github.com/twikoojs/twikoo/tree/2.0.19)
-- [TkSubmit.vue：Turnstile 加载、render 与回调](https://github.com/twikoojs/twikoo/blob/61ecd6755ff68de01cc6e7c51c907d2ea2259446/packages/client/src/components/TkSubmit.vue#L389-L429)
-- [comment-submit.ts：CAPTCHA 分发与提交顺序](https://github.com/twikoojs/twikoo/blob/61ecd6755ff68de01cc6e7c51c907d2ea2259446/packages/server-common/src/handlers/comment-submit.ts#L125-L201)
-- [spam.ts：Twikoo Siteverify 实现](https://github.com/twikoojs/twikoo/blob/61ecd6755ff68de01cc6e7c51c907d2ea2259446/packages/server-common/src/services/spam.ts#L93-L113)
-- [http.ts：未传入 timeout 时的 fetch 行为](https://github.com/twikoojs/twikoo/blob/61ecd6755ff68de01cc6e7c51c907d2ea2259446/packages/server-common/src/utils/http.ts#L78-L112)
-- [config.ts：公开 Site Key 与管理员配置白名单](https://github.com/twikoojs/twikoo/blob/61ecd6755ff68de01cc6e7c51c907d2ea2259446/packages/server-common/src/services/config.ts#L18-L102)
-- [mongo.ts：数据库 `config` 集合的读写](https://github.com/twikoojs/twikoo/blob/61ecd6755ff68de01cc6e7c51c907d2ea2259446/packages/server-common/src/database/mongo.ts#L255-L266)
-- [server-netlify main.ts：Netlify 薄适配器](https://github.com/twikoojs/twikoo/blob/61ecd6755ff68de01cc6e7c51c907d2ea2259446/packages/server-netlify/src/main.ts#L95-L174)
+- [Twikoo 2.0.20 tag](https://github.com/twikoojs/twikoo/tree/2.0.20)
+- [TkSubmit.vue：Turnstile 加载、render 与回调](https://github.com/twikoojs/twikoo/blob/6496088eae3c895da996a863055cc897774b3071/packages/client/src/components/TkSubmit.vue#L389-L429)
+- [comment-submit.ts：CAPTCHA 分发与提交顺序](https://github.com/twikoojs/twikoo/blob/6496088eae3c895da996a863055cc897774b3071/packages/server-common/src/handlers/comment-submit.ts#L125-L201)
+- [spam.ts：Twikoo Siteverify 实现](https://github.com/twikoojs/twikoo/blob/6496088eae3c895da996a863055cc897774b3071/packages/server-common/src/services/spam.ts#L93-L113)
+- [http.ts：未传入 timeout 时的 fetch 行为](https://github.com/twikoojs/twikoo/blob/6496088eae3c895da996a863055cc897774b3071/packages/server-common/src/utils/http.ts#L78-L112)
+- [config.ts：公开 Site Key 与管理员配置白名单](https://github.com/twikoojs/twikoo/blob/6496088eae3c895da996a863055cc897774b3071/packages/server-common/src/services/config.ts#L18-L102)
+- [mongo.ts：数据库 `config` 集合的读写](https://github.com/twikoojs/twikoo/blob/6496088eae3c895da996a863055cc897774b3071/packages/server-common/src/database/mongo.ts#L255-L266)
+- [server-netlify main.ts：Netlify 薄适配器](https://github.com/twikoojs/twikoo/blob/6496088eae3c895da996a863055cc897774b3071/packages/server-netlify/src/main.ts#L95-L174)
 - [Cyberl Blog 的 Twikoo 适配层](https://github.com/Cyberl-ty02/cyberl-ty02.github.io/blob/13b94b67004de43338adf387f3858b5adf23603b/frontend/twikoo.ts#L255-L310)
 
 Cloudflare 官方文档：
