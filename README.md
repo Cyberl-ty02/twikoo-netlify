@@ -88,4 +88,15 @@ netlify/functions/twikoo.mjs
 
 直接修改 `package.json` 中的版本号
 
+## 依赖安全覆盖
+
+本仓库精确锁定 `twikoo-netlify`，并通过 `package.json#overrides` 固定经过兼容性和安全复核的传递依赖：
+
+- `uuid@11.1.1`：保留既有的已审核高危公告修复。
+- `jsdom@27.4.0`：将漏洞受影响的 `parse5@7` 解析到 `parse5@8.1.1`，同时保留 Twikoo 2.0.23 支持的 Node.js 版本边界。
+- `htmlparser2@12.0.0`：将 `domutils` 解析到 `4.1.2`，用于评论通知的 `html-to-text` 转换链。
+
+这些覆盖经过 `npm ci`、
+pm audit、Twikoo 的 `DOMPurify + jsdom`、`html-to-text` 以及 Netlify handler 最小烟雾测试。升级时使用官方 registry 重新生成和校验锁文件；当上游依赖范围已经解析到同等修复版本时，再移除对应覆盖。
+
 Turnstile 运维说明见 [TURNSTILE.md](./TURNSTILE.md)。
